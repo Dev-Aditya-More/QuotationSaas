@@ -10,6 +10,12 @@ export const PIN_SESSION_MS = 6 * 60 * 60 * 1000; // 6 hours
 /** Ties an unlock to one user, one business and the current PIN: a different login or a changed PIN locks again. */
 export type PinSubject = { userId: string; businessId: string; pinVersion: string };
 
+/** The signing secret, or null when missing or short enough to guess (a guessed one would let someone skip the PIN). */
+export function pinSecret(): string | null {
+  const secret = process.env.APP_PIN_SECRET?.trim() ?? "";
+  return secret.length >= 32 ? secret : null;
+}
+
 const enc = new TextEncoder();
 const message = (s: PinSubject, expiresAt: number) => enc.encode(`${s.userId}|${s.businessId}|${s.pinVersion}|${expiresAt}`);
 const key = (secret: string) =>

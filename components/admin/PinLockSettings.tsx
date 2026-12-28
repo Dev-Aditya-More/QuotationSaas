@@ -64,7 +64,7 @@ export function PinLockSettings({
       {!secretConfigured && (
         <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-800">
           <TriangleAlert className="size-4 shrink-0 mt-0.5" />
-          <p>PIN lock needs <code>APP_PIN_SECRET</code> to be set on the server.</p>
+          <p>PIN lock needs <code>APP_PIN_SECRET</code> to be set on the server (32+ characters).</p>
         </div>
       )}
 

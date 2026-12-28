@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { PIN_COOKIE, PIN_SESSION_MS, signPinToken } from "@/lib/pin-lock";
+import { PIN_COOKIE, PIN_SESSION_MS, signPinToken, pinSecret } from "@/lib/pin-lock";
 import { getSessionContext, safeNext } from "@/lib/session-context";
 
 type PinResult = { ok: boolean; wait_seconds?: number };
@@ -18,7 +18,7 @@ async function forgetUnlock() {
 
 export async function getPinLockStatus(): Promise<{ enabled: boolean; secretConfigured: boolean }> {
   const ctx = await getSessionContext(await createClient());
-  return { enabled: !!ctx?.pin_version, secretConfigured: !!process.env.APP_PIN_SECRET };
+  return { enabled: !!ctx?.pin_version, secretConfigured: !!pinSecret() };
 }
 
 /** Sets or changes the PIN (owner only; changing needs the current one). This browser locks again straight away. */
@@ -28,7 +28,7 @@ export async function setPin(_prev: FormState, formData: FormData): Promise<Form
   if (!/^\d{4,8}$/.test(newPin)) return { error: "PIN must be 4–8 digits." };
   if (newPin !== String(formData.get("confirm_pin") ?? "").trim()) return { error: "PINs don't match." };
   // Without the secret nobody could unlock afterwards.
-  if (!process.env.APP_PIN_SECRET) return { error: "PIN lock isn't available yet: APP_PIN_SECRET is not set on the server." };
+  if (!pinSecret()) return { error: "PIN lock isn't available yet: APP_PIN_SECRET must be set on the server (32+ characters)." };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("set_pin", { p_new: newPin, p_current: currentPin || null });
@@ -55,8 +55,8 @@ export async function verifyPinAndUnlock(_prev: FormState, formData: FormData): 
   if (!userId || !ctx) redirect("/admin");
 
   if (ctx.pin_version) {
-    const secret = process.env.APP_PIN_SECRET;
-    if (!secret) return { error: "PIN lock isn't fully set up: APP_PIN_SECRET is missing on the server." };
+    const secret = pinSecret();
+    if (!secret) return { error: "PIN lock isn't fully set up: APP_PIN_SECRET is missing or too short on the server." };
     const { data, error } = await supabase.rpc("verify_pin", { p_pin: String(formData.get("pin") ?? "").trim() });
     if (error) return { error: "Couldn't check the PIN. Try again." };
     if (!(data as PinResult).ok) return { error: wrongPin(data as PinResult, "PIN") };

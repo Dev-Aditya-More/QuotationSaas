@@ -21,3 +21,17 @@ test("redirects stay inside the app", () => {
   for (const ok of ["/admin", "/admin/clients/1?tab=a", "/admin?x=1"]) assert.equal(safeNext(ok), ok);
   for (const bad of [null, "", "https://evil.in", "//evil.in", "/administrator", "/admin\\@evil.in", "/admin/\\evil.in", "javascript:alert(1)"]) assert.equal(safeNext(bad), "/admin");
 });
+
+test("a missing or short PIN secret counts as not set", async () => {
+  const { pinSecret } = await import("../../lib/pin-lock.ts");
+  const before = process.env.APP_PIN_SECRET;
+  for (const weak of [undefined, "", "1234", " ".repeat(40)]) {
+    if (weak === undefined) delete process.env.APP_PIN_SECRET;
+    else process.env.APP_PIN_SECRET = weak;
+    assert.equal(pinSecret(), null);
+  }
+  process.env.APP_PIN_SECRET = "x".repeat(32);
+  assert.equal(pinSecret(), "x".repeat(32));
+  if (before === undefined) delete process.env.APP_PIN_SECRET;
+  else process.env.APP_PIN_SECRET = before;
+});

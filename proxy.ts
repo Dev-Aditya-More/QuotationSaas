@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { PIN_COOKIE, verifyPinToken } from "@/lib/pin-lock";
+import { PIN_COOKIE, verifyPinToken, pinSecret } from "@/lib/pin-lock";
 import { getSessionContext } from "@/lib/session-context";
 
 /** Pages for people who are not signed in; a signed-in user is sent on to the dashboard. */
@@ -65,7 +65,7 @@ export async function proxy(request: NextRequest) {
 
   // Second gate: a PIN, so a browser that remembers the login can't be opened by whoever picks up the device.
   if (ctx.pin_version && pathname !== "/admin/unlock") {
-    const secret = process.env.APP_PIN_SECRET;
+    const secret = pinSecret();
     const subject = { userId, businessId: ctx.business_id, pinVersion: ctx.pin_version };
     const unlocked = !!secret && (await verifyPinToken(secret, subject, request.cookies.get(PIN_COOKIE)?.value));
     if (!unlocked) return go("/admin/unlock", `?next=${encodeURIComponent(pathname + search)}`);
