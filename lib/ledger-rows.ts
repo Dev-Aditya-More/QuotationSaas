@@ -1,0 +1,159 @@
+import type { ClientPayment, ClientWork, LabourPayment, VendorBill, VendorPayment } from "@/lib/types";
+import type { LabourWorkWithSite } from "@/lib/actions/labour";
+import { againstText, type BillOption } from "@/lib/pay-against";
+import type { LedgerPrintRow } from "@/lib/print/documents";
+
+type Keyed = LedgerPrintRow & { key: string };
+
+/**
+ * Settled accounts start fresh: once the running balance comes back to ₹0 and a newer entry follows,
+ * everything up to that settlement is left out so the current account stands on its own. The records stay in
+ * the database; an account that is settled with nothing after it keeps showing its history.
+ * `debit` adds to what is owed (work, bills, refunds); `credit` reduces it (payments).
+ */
+export function sinceLastSettlement<W, P>(
+  work: W[],
+  payments: P[],
+  w: (x: W) => { key: string; debit: number },
+  p: (x: P) => { key: string; debit: number; credit: number }
+) {
+  const entries = [
+    ...work.map((x) => ({ ...w(x), credit: 0 })),
+    ...payments.map(p),
+  ].sort((a, b) => a.key.localeCompare(b.key));
+  let run = 0;
+  let cutoff: string | null = null;
+  entries.forEach((e, i) => {
+    run += e.debit - e.credit;
+    if (Math.abs(run) < 0.005 && i < entries.length - 1) cutoff = e.key;
+  });
+  if (cutoff === null) return { work, payments, cutoff: null as string | null, hidden: 0 };
+  const keep = (k: string) => k.localeCompare(cutoff as string) > 0;
+  const kw = work.filter((x) => keep(w(x).key));
+  const kp = payments.filter((x) => keep(p(x).key));
+  return { work: kw, payments: kp, cutoff: cutoff as string | null, hidden: work.length + payments.length - kw.length - kp.length };
+}
+
+const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+
+export function clientSinceSettlement(work: ClientWork[], payments: ClientPayment[]) {
+  const r = sinceLastSettlement(
+    work,
+    payments,
+    (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({
+      key: `${x.payment_date}T${x.created_at}`,
+      debit: x.is_refund ? Number(x.amount) || 0 : 0,
+      credit: x.is_refund ? 0 : (Number(x.amount) || 0) + (Number(x.discount_amount) || 0),
+    })
+  );
+  return {
+    ...r,
+    totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+    totalDiscount: sum(r.payments.map((x) => (x.is_refund ? 0 : Number(x.discount_amount) || 0))),
+  };
+}
+
+export function vendorSinceSettlement(bills: VendorBill[], payments: VendorPayment[]) {
+  const r = sinceLastSettlement(
+    bills,
+    payments,
+    (x) => ({ key: `${x.bill_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+  );
+  return {
+    ...r,
+    totalBilled: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+  };
+}
+
+export function labourSinceSettlement(work: LabourWorkWithSite[], payments: LabourPayment[]) {
+  const r = sinceLastSettlement(
+    work,
+    payments,
+    (x) => ({ key: `${x.work_date}T${x.created_at}`, debit: Number(x.amount) || 0 }),
+    (x) => ({ key: `${x.payment_date}T${x.created_at}`, debit: x.is_refund ? Number(x.amount) || 0 : 0, credit: x.is_refund ? 0 : Number(x.amount) || 0 })
+  );
+  return {
+    ...r,
+    totalWork: sum(r.work.map((x) => Number(x.amount) || 0)),
+    totalPaid: sum(r.payments.map((x) => (x.is_refund ? -1 : 1) * (Number(x.amount) || 0))),
+  };
+}
+const finish = (rows: Keyed[]): LedgerPrintRow[] =>
+  rows
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((r) => ({ date: r.date, particulars: r.particulars, debit: r.debit, credit: r.credit }));
+
+/** The Due booked by a Detail Sheet is described as "Estimate / Detail Sheet <no>" - on the ledger the Bill No. says it all. */
+const AUTO_DETAIL_SHEET = /^Estimate \/ Detail Sheet\b/i;
+
+/** Debit = increases what the client owes (work billed, refunds); credit = payments received. */
+export function clientLedgerRows(work: ClientWork[], payments: ClientPayment[], options: BillOption[] = []): LedgerPrintRow[] {
+  return finish([
+    ...work.map((w) => ({
+      key: `${w.work_date}T${w.created_at}`,
+      date: w.work_date,
+      particulars: w.bill_no
+        ? [`Bill ${w.bill_no}`, AUTO_DETAIL_SHEET.test(w.description ?? "") ? "" : w.description].filter(Boolean).join(" - ")
+        : w.description ?? "",
+      debit: Number(w.amount),
+      credit: 0,
+    })),
+    ...payments.map((p) => {
+      const against = options.length ? againstText(p, options) : undefined;
+      const base = p.note ?? (p.is_refund ? "Refund" : "Payment received");
+      const discount = !p.is_refund ? Number(p.discount_amount) || 0 : 0;
+      return {
+        key: `${p.payment_date}T${p.created_at}`,
+        date: p.payment_date,
+        particulars: [
+          against ? `${base} - against ${against}` : base,
+          discount > 0 ? `Discount/write-off ${discount.toFixed(0)}` : "",
+        ].filter(Boolean).join(" - "),
+        debit: p.is_refund ? Number(p.amount) : 0,
+        credit: p.is_refund ? 0 : Number(p.amount) + discount,
+      };
+    }),
+  ]);
+}
+
+export function vendorLedgerRows(bills: VendorBill[], payments: VendorPayment[], options: BillOption[] = []): LedgerPrintRow[] {
+  return finish([
+    ...bills.map((b) => ({
+      key: `${b.bill_date}T${b.created_at}`,
+      date: b.bill_date,
+      particulars: [b.bill_no ? `Bill ${b.bill_no}` : "", b.description].filter(Boolean).join(" - "),
+      debit: Number(b.amount),
+      credit: 0,
+    })),
+    ...payments.map((p) => ({
+      key: `${p.payment_date}T${p.created_at}`,
+      date: p.payment_date,
+      particulars: [p.note ?? (p.is_refund ? "Refund" : "Payment made"), options.length ? againstText(p, options) : ""].filter(Boolean).join(" - against "),
+      debit: p.is_refund ? Number(p.amount) : 0,
+      credit: p.is_refund ? 0 : Number(p.amount),
+    })),
+  ]);
+}
+
+export function labourLedgerRows(work: LabourWorkWithSite[], payments: LabourPayment[]): LedgerPrintRow[] {
+  return finish([
+    ...work.map((w) => ({
+      key: `${w.work_date}T${w.created_at}`,
+      date: w.work_date,
+      particulars: [w.client_name, w.site_location, w.description].filter(Boolean).join(" - "),
+      debit: Number(w.amount),
+      credit: 0,
+    })),
+    ...payments.map((p) => ({
+      key: `${p.payment_date}T${p.created_at}`,
+      date: p.payment_date,
+      particulars: p.note ?? (p.is_refund ? "Refund" : p.entry_type === "Advance" ? "Advance" : "Payment made"),
+      debit: p.is_refund ? Number(p.amount) : 0,
+      credit: p.is_refund ? 0 : Number(p.amount),
+    })),
+  ]);
+}

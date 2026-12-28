@@ -1,0 +1,99 @@
+import dynamic from "next/dynamic";
+import { listClients } from "@/lib/actions/clients";
+import { listLabourers } from "@/lib/actions/labour";
+import { listVendors } from "@/lib/actions/vendors";
+import { getClientDocCounts } from "@/lib/actions/documents";
+import { getMonthlyPerformance } from "@/lib/actions/dashboard";
+import { DocumentRegister } from "@/components/admin/DocumentRegister";
+import { GLOSSARY } from "@/lib/glossary";
+import { getBusiness } from "@/lib/actions/business";
+import { SummaryTile, QuickAccess, MonthlyPerformance, LedgerTable } from "@/components/admin/LedgerBlocks";
+import { SettledClientsTable } from "@/components/admin/PartyTables";
+
+// recharts is one of the heaviest client bundles in the app - split it
+// into its own chunk so it doesn't delay the rest of the page.
+const MonthlyChart = dynamic(
+  () => import("@/components/admin/MonthlyChart").then((m) => m.MonthlyChart),
+  { loading: () => <div className="h-72 rounded-lg bg-[var(--bg-2)] animate-pulse" /> }
+);
+
+export default async function ReportsPage() {
+  const [clients, labourers, vendors, monthly, docs, business] = await Promise.all([
+    listClients(),
+    listLabourers(),
+    listVendors(),
+    getMonthlyPerformance(),
+    getClientDocCounts(),
+    getBusiness(),
+  ]);
+
+  const totalReceivable = clients.reduce((a, c) => a + Math.max(c.balance, 0), 0);
+  const totalLabourDue = labourers.reduce((a, l) => a + Math.max(l.balance, 0), 0);
+  const totalVendorDue = vendors.reduce((a, v) => a + Math.max(v.balance, 0), 0);
+  const totalRevenue = monthly.reduce((a, m) => a + m.revenue, 0);
+  const totalLabourCost = monthly.reduce((a, m) => a + m.labour, 0);
+  const totalVendorCost = monthly.reduce((a, m) => a + m.vendor, 0);
+  // Only clients whose Detail Sheet was made: someone with no work booked also has a ₹0 balance, but nothing was settled.
+  const settledClients = clients.filter((c) => docs[c.id]?.detailSheets && Math.abs(c.balance) < 0.005);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold">Reports</h1>
+        <p className="text-sm text-[var(--text-muted)]">
+          Who owes you, and who you owe - calculated live from work, bills and payments.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+        <SummaryTile label="Client Receivable" value={totalReceivable} tone="emerald" info={GLOSSARY.clientReceivableGross} />
+        <SummaryTile label="Vendor Payable" value={totalVendorDue} tone="rose" info={GLOSSARY.vendorPayableGross} />
+        <SummaryTile label="Labour Due" value={totalLabourDue} tone="amber" info={GLOSSARY.labourDueGross} />
+      </div>
+      {/* Lines up under the row above: Vendor Cost under Vendor Payable,
+          Labour Cost under Labour Due. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+        <SummaryTile label="Total FY Received" value={totalRevenue} tone="blue" info={GLOSSARY.totalFyReceived} />
+        <SummaryTile label="Total Vendor Paid" value={totalVendorCost} tone="blue" info={GLOSSARY.totalVendorPaid} />
+        <SummaryTile label="Total Labour Paid" value={totalLabourCost} tone="blue" info={GLOSSARY.totalLabourPaid} />
+      </div>
+
+      <SettledClientsTable
+        rows={settledClients.map((c) => ({ id: c.id, name: c.name, phone: c.phone, notes: c.notes, gstin: c.gstin ?? null, address: c.address, workStatus: c.work_status ?? null, billed: c.totalWork, paid: c.totalPaid, discount: c.totalDiscount }))}
+      />
+
+      <QuickAccess />
+
+      <div className="rounded-xl border border-[var(--border)] bg-white p-4">
+        <p className="font-semibold text-sm mb-2">Monthly Overview</p>
+        <MonthlyChart data={monthly} />
+      </div>
+
+      <MonthlyPerformance rows={monthly} />
+
+      <DocumentRegister />
+
+      <LedgerTable
+        brand={business.name}
+        title="Client Ledger"
+        category="Client"
+        rows={clients.filter((c) => c.balance > 0)}
+        tone="emerald"
+      />
+      <LedgerTable
+        brand={business.name}
+        title="Labour Ledger"
+        category="Labour"
+        rows={labourers.filter((l) => l.balance > 0)}
+        tone="amber"
+      />
+      <LedgerTable
+        brand={business.name}
+        title="Vendor Ledger"
+        category="Vendor"
+        rows={vendors.filter((v) => v.balance > 0)}
+        tone="rose"
+      />
+    </div>
+  );
+}

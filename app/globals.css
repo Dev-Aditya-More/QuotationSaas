@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ================= THEME ================= */
+
+:root {
+  /* BACKGROUND */
+  --bg: #ffffff;
+  --bg-2: #fafafa;
+
+  /* TEXT */
+  --text-primary: #111111;
+  --text-secondary: #555555;
+  --text-muted: #777777;
+
+  /* BRAND */
+  --brand: #813C95;        /* logo purple: primary accent (links, buttons, active states) */
+  --brand-dark: #6A2F7B;   /* hover / pressed purple */
+  --brand-2: #475E88;      /* logo slate blue: secondary buttons */
+  --gold: #C9A66B;         /* "CREATIONS" gold: thin rules and decorative lines */
+  --gold-light: #DDC08A;
+  --accent-green: #25D366; /* WhatsApp */
+
+  /* BORDER */
+  --border: rgba(0,0,0,0.1);
+
+}
+
+/* ============= SHADCN THEME TOKENS (admin UI) =============
+   The public site above uses its own bespoke variables and never
+   references these. The admin dashboard's shadcn/radix-nova
+   components (Button, Dialog, Sheet, DropdownMenu, Input, Badge, …)
+   render via classes like bg-primary / bg-popover / border-input —
+   without these tokens registered, those utilities resolve to
+   nothing and the elements paint fully transparent. */
+:root {
+  --background: #ffffff;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #813c95;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b7280;
+  --accent: #f4f4f5;
+  --accent-foreground: #111111;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --input: rgba(0, 0, 0, 0.15);
+  --ring: #813c95;
+  --radius: 0.6rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ================= BASE ================= */
+
+@layer base {
+  body {
+    background: #ffffff;
+    color: #111111;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    border-color: rgba(0,0,0,0.1);
+  }
+}
+
+/* ================= OPTIONAL CLEAN STYLES ================= */
+
+::selection {
+  background: rgba(129,60,149,0.22);
+  color: #111111;
+}
+
+/* LIGHT grain (safe, not overpowering) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+section {
+  scroll-margin-top: 100px;
+}
+/* ================= DEPTH & POLISH (public site) ================= */
+
+.surface-warm {
+  background:
+    radial-gradient(900px 400px at 85% -10%, rgba(129,60,149,0.10), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgba(71,94,136,0.07), transparent 60%),
+    linear-gradient(180deg, #fbfafc 0%, #f4f1f6 100%);
+}
+
+.surface-white {
+  background:
+    radial-gradient(800px 360px at 100% 0%, rgba(129,60,149,0.07), transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #fcfbf8 100%);
+}
+
+.card-lift {
+  box-shadow: 0 1px 2px rgba(17,17,17,0.04), 0 10px 30px -12px rgba(17,17,17,0.18);
+  transition: box-shadow .35s ease, transform .35s ease;
+}
+.card-lift:hover {
+  box-shadow: 0 2px 4px rgba(17,17,17,0.06), 0 24px 48px -16px rgba(17,17,17,0.28);
+  transform: translateY(-3px);
+}
+
+.btn-depth {
+  box-shadow: 0 6px 16px -6px rgba(17,17,17,0.45), inset 0 1px 0 rgba(255,255,255,0.15);
+  border-radius: 6px;
+}
+.btn-depth-outline {
+  box-shadow: 0 4px 14px -8px rgba(17,17,17,0.35);
+  border-radius: 6px;
+}
+
+.gold-rule {
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+/* Desktop sidebar hidden with the topbar toggle (SidebarToggle): the page takes the full width. */
+@media (min-width: 768px) {
+  html[data-sidebar="collapsed"] .admin-sidebar {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] .admin-main {
+    max-width: none;
+  }
+}
+
+@media (max-width: 767px) {
+  [data-mobile-center] th,
+  [data-mobile-center] td,
+  [data-mobile-center] input {
+    text-align: center;
+  }
+}
